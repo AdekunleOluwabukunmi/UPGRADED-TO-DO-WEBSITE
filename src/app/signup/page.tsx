@@ -1,10 +1,11 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Loader2 } from "lucide-react";
+import { Check, Eye, EyeOff, Loader2 } from "lucide-react";
 import { AuthShell } from "@/components/AuthShell";
+import { useAuthTransition } from "@/components/AuthTransitionProvider";
 import { GoogleAuthButton } from "@/components/GoogleAuthButton";
 import { OfflineBanner } from "@/components/OfflineBanner";
 import { isValidEmail, isValidUsername, validatePassword } from "@/lib/validation";
@@ -22,7 +23,14 @@ export default function SignupPage() {
 
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<SignupFields, string>>>({});
+  const [shakeCount, setShakeCount] = useState(0);
   const [submitting, setSubmitting] = useState(false);
+  const [signupSuccess, setSignupSuccess] = useState(false);
+  const { startTransition } = useAuthTransition();
+
+  useEffect(() => {
+    router.prefetch("/app");
+  }, [router]);
 
   const clearFieldErr = (field: SignupFields) => {
     if (fieldErrors[field]) {
@@ -55,6 +63,7 @@ export default function SignupPage() {
     if (Object.keys(errs).length > 0) {
       setFieldErrors(errs);
       setError(null);
+      if (errs.password) setShakeCount((c) => c + 1);
       return;
     }
 
@@ -79,6 +88,7 @@ export default function SignupPage() {
       if (!res.ok) {
         if (data?.field && ["firstName", "lastName", "username", "email", "password"].includes(data.field)) {
           setFieldErrors({ [data.field as SignupFields]: data.error });
+          if (data.field === "password") setShakeCount((c) => c + 1);
         } else {
           setError(data?.error || "Could not create account.");
         }
@@ -86,12 +96,16 @@ export default function SignupPage() {
         return;
       }
 
-      if (data.needsVerification) {
-        router.push(`/verify-email?email=${encodeURIComponent(data.email)}`);
-      } else {
-        router.push("/app");
-        router.refresh();
-      }
+      setSignupSuccess(true);
+      window.setTimeout(() => {
+        if (data.needsVerification) {
+          router.push(`/verify-email?email=${encodeURIComponent(data.email)}`);
+        } else {
+          startTransition(() => {
+            router.push("/app");
+          });
+        }
+      }, 380);
     } catch {
       setError("Network error. Please check your connection and try again.");
       setSubmitting(false);
@@ -106,16 +120,6 @@ export default function SignupPage() {
         subtitle="A little more room to get things done."
       >
         <div className="space-y-5">
-          <GoogleAuthButton onError={(msg) => setError(msg)} />
-
-          <div className="relative flex items-center">
-            <div className="flex-grow border-t border-[var(--border-subtle)]" />
-            <span className="mx-3 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-              or
-            </span>
-            <div className="flex-grow border-t border-[var(--border-subtle)]" />
-          </div>
-
           <form onSubmit={handleSubmit} noValidate className="space-y-3.5">
             {error && (
               <div
@@ -245,7 +249,14 @@ export default function SignupPage() {
               <label htmlFor="signup-password" className="block text-sm font-semibold mb-1">
                 Password
               </label>
-              <div className="flex items-stretch gap-2">
+              <div
+                key={shakeCount}
+                className={`flex items-center rounded-xl border-[1.5px] bg-[var(--bg-elevated)] pr-1.5 focus-within:outline focus-within:outline-2 focus-within:outline-[var(--color-accent)] focus-within:outline-offset-2 ${
+                  fieldErrors.password
+                    ? "border-[var(--color-accent)]"
+                    : "border-[var(--border-strong)]"
+                } ${shakeCount > 0 ? "animate-facdi-shake" : ""}`}
+              >
                 <input
                   id="signup-password"
                   type={showPassword ? "text" : "password"}
@@ -256,20 +267,19 @@ export default function SignupPage() {
                     clearFieldErr("password");
                   }}
                   placeholder="Create a password"
-                  className={`flex-1 min-w-0 px-3.5 py-2.5 rounded-xl border-[1.5px] bg-[var(--bg-elevated)] text-base placeholder:text-[var(--text-muted)] ${
-                    fieldErrors.password
-                      ? "border-[var(--color-accent)]"
-                      : "border-[var(--border-strong)]"
-                  }`}
+                  className="flex-1 min-w-0 px-3.5 py-2.5 bg-transparent text-base placeholder:text-[var(--text-muted)] focus:outline-none"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
                   aria-label={showPassword ? "Hide password" : "Show password"}
-                  className="px-3.5 rounded-xl border-[1.5px] border-[var(--border-subtle)] text-xs font-bold hover:bg-[var(--bg-subtle-hover)]"
-                  style={{ backgroundColor: "var(--bg-surface)" }}
+                  className="p-2 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-subtle-hover)] transition-colors"
                 >
-                  {showPassword ? "Hide" : "Show"}
+                  {showPassword ? (
+                    <EyeOff className="w-4 h-4" aria-hidden="true" />
+                  ) : (
+                    <Eye className="w-4 h-4" aria-hidden="true" />
+                  )}
                 </button>
               </div>
               {fieldErrors.password ? (
@@ -285,17 +295,38 @@ export default function SignupPage() {
 
             <button
               type="submit"
-              disabled={submitting}
-              className="btn-tactile w-full py-3 px-4 rounded-xl border-[1.5px] border-[var(--border-strong)] text-sm font-bold inline-flex items-center justify-center gap-2 disabled:opacity-60"
+              disabled={submitting || signupSuccess}
+              className="btn-tactile w-full py-3 px-4 rounded-xl border-[1.5px] border-[var(--border-strong)] text-sm font-bold inline-flex items-center justify-center gap-2 disabled:opacity-90"
               style={{
-                backgroundColor: "var(--color-primary)",
+                backgroundColor: signupSuccess ? "var(--bg-surface)" : "var(--color-primary)",
                 color: "var(--text-on-primary)",
               }}
             >
-              {submitting && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
-              Create account
+              {signupSuccess ? (
+                <>
+                  <Check className="w-4 h-4 stroke-[2.75] animate-facdi-check-pop" aria-hidden="true" />
+                  <span>Account created</span>
+                </>
+              ) : submitting ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                  <span>Creating account...</span>
+                </>
+              ) : (
+                "Create account"
+              )}
             </button>
           </form>
+
+          <div className="relative flex items-center">
+            <div className="flex-grow border-t border-[var(--border-subtle)]" />
+            <span className="mx-3 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+              or
+            </span>
+            <div className="flex-grow border-t border-[var(--border-subtle)]" />
+          </div>
+
+          <GoogleAuthButton onError={(msg) => setError(msg)} />
 
           <p className="text-center text-sm text-[var(--text-muted)]">
             Already have an account?{" "}

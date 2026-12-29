@@ -1,4 +1,7 @@
+"use client";
+
 import React from "react";
+import { useAuthTransition } from "@/components/AuthTransitionProvider";
 import { FacdiIllustration, FacdiLogo, FacdiOwlIcon } from "@/components/FacdiLogo";
 
 interface AuthShellProps {
@@ -8,10 +11,16 @@ interface AuthShellProps {
 }
 
 export function AuthShell({ title, subtitle, children }: AuthShellProps) {
+  const { isTransitioning } = useAuthTransition();
+
   return (
-    <div className="min-h-screen flex flex-col lg:grid lg:grid-cols-2 bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+    <div className="relative min-h-screen overflow-hidden flex flex-col lg:grid lg:grid-cols-2 bg-[var(--bg-canvas)] text-[var(--text-primary)]">
       {/* Mobile top mascot banner */}
-      <div className="lg:hidden px-5 pt-5">
+      <div
+        className={`lg:hidden px-5 pt-5 ${
+          isTransitioning ? "animate-facdi-form-push" : ""
+        }`}
+      >
         <div
           className="rounded-2xl border-[1.5px] border-[var(--border-strong)] p-4 flex items-center justify-between"
           style={{ backgroundColor: "var(--bg-surface)" }}
@@ -29,7 +38,11 @@ export function AuthShell({ title, subtitle, children }: AuthShellProps) {
       </div>
 
       {/* Left Column: Form */}
-      <main className="flex-1 flex flex-col justify-center px-5 py-8 sm:px-10 lg:px-16">
+      <main
+        className={`flex-1 flex flex-col justify-center px-5 py-8 sm:px-10 lg:px-16 ${
+          isTransitioning ? "animate-facdi-form-push" : ""
+        }`}
+      >
         <div className="w-full max-w-[420px] mx-auto">
           <div className="mb-7">
             <FacdiLogo />
@@ -48,7 +61,9 @@ export function AuthShell({ title, subtitle, children }: AuthShellProps) {
 
       {/* Right Column: Desktop Brand Panel */}
       <aside
-        className="hidden lg:flex flex-col justify-between p-12 border-l-[1.5px] border-[var(--border-subtle)]"
+        className={`hidden lg:flex flex-col justify-between p-12 border-l-[1.5px] border-[var(--border-subtle)] ${
+          isTransitioning ? "opacity-0" : ""
+        }`}
         style={{ backgroundColor: "var(--bg-surface)" }}
       >
         <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-[var(--text-primary)]">

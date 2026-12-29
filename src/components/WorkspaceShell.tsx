@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Home, ListTodo, LogOut, Plus, User } from "lucide-react";
+import { CheckCircle2, Home, ListTodo, LogOut, Plus, User } from "lucide-react";
 import { FacdiLogo } from "@/components/FacdiLogo";
 import { CreateListModal, ProfileModal } from "@/components/Modals";
 import { OfflineBanner } from "@/components/OfflineBanner";
@@ -32,6 +32,14 @@ export function WorkspaceShell({
   const [profileOpen, setProfileOpen] = useState(false);
 
   useEffect(() => {
+    try {
+      const saved = localStorage.getItem("facdi-theme");
+      if (saved === "dark" || saved === "light") {
+        return;
+      }
+    } catch {
+      // Ignore storage access failures
+    }
     if (initialProfile.theme_preference === "dark" || initialProfile.theme_preference === "light") {
       setTheme(initialProfile.theme_preference);
     }
@@ -67,11 +75,11 @@ export function WorkspaceShell({
       onListCreated(data.list);
     }
     router.push(`/app/lists/${data.list.id}`);
-    router.refresh();
   };
 
   const isOverview = pathname === "/app";
   const isLists = pathname.startsWith("/app/lists");
+  const isProgress = pathname === "/app/progress";
   const isProfile = pathname === "/app/profile";
 
   return (
@@ -117,6 +125,18 @@ export function WorkspaceShell({
                 <ListTodo className="w-4 h-4" aria-hidden="true" />
                 My lists
               </Link>
+              <Link
+                href="/app/progress"
+                className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors ${
+                  isProgress
+                    ? "border border-[var(--border-strong)] text-[var(--text-primary)]"
+                    : "text-[var(--text-muted)] hover:bg-[var(--bg-subtle-hover)] hover:text-[var(--text-primary)]"
+                }`}
+                style={isProgress ? { backgroundColor: "var(--bg-surface)" } : undefined}
+              >
+                <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+                Progress & History
+              </Link>
             </nav>
           </div>
 
@@ -142,21 +162,13 @@ export function WorkspaceShell({
           </div>
         </aside>
 
-        {/* Mobile Top Bar */}
+        {/* Mobile Top Bar (clean brand header; Profile lives in bottom nav) */}
         <header
           className="md:hidden sticky top-0 z-30 flex items-center justify-between px-4 py-3 border-b border-[var(--border-subtle)]"
           style={{ backgroundColor: "var(--bg-elevated)" }}
         >
           <Link href="/app">
             <FacdiLogo size="sm" />
-          </Link>
-          <Link
-            href="/app/profile"
-            aria-label="Open profile"
-            className="w-10 h-10 rounded-xl border border-[var(--border-subtle)] flex items-center justify-center hover:bg-[var(--bg-subtle-hover)]"
-            style={{ backgroundColor: "var(--bg-surface)" }}
-          >
-            <User className="w-4 h-4" aria-hidden="true" />
           </Link>
         </header>
 

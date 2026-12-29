@@ -3,7 +3,7 @@
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Plus, Sparkles } from "lucide-react";
+import { ArrowRight, Plus, Sparkles } from "lucide-react";
 import { FacdiOwlIcon } from "@/components/FacdiLogo";
 import { ListIcon } from "@/components/ListIcon";
 import { TaskRow } from "@/components/TaskRow";
@@ -15,6 +15,8 @@ interface OverviewClientProps {
   initialLists: TodoListSummary[];
   initialItems: TodoItem[];
 }
+
+type OverviewFilter = "all" | "pending" | "history";
 
 function getGreetingPrefix() {
   const hour = new Date().getHours();
@@ -31,6 +33,7 @@ export function OverviewClient({
   const router = useRouter();
   const [lists, setLists] = useState<TodoListSummary[]>(initialLists);
   const [items, setItems] = useState<TodoItem[]>(initialItems);
+  const [filter, setFilter] = useState<OverviewFilter>("all");
   const [createSignal, setCreateSignal] = useState(0);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
 
@@ -47,9 +50,11 @@ export function OverviewClient({
 
   const visibleTasks = useMemo(() => {
     const open = items.filter((i) => !i.is_done);
-    const done = items.filter((i) => i.is_done).slice(0, 2);
-    return [...open, ...done].slice(0, 8);
-  }, [items]);
+    const done = items.filter((i) => i.is_done);
+    if (filter === "pending") return open;
+    if (filter === "history") return done;
+    return [...open, ...done];
+  }, [items, filter]);
 
   const displayName =
     initialProfile.first_name?.trim() ||
@@ -58,11 +63,14 @@ export function OverviewClient({
 
   const handleToggleItem = async (item: TodoItem) => {
     const nextDone = !item.is_done;
+    const nowIso = new Date().toISOString();
     setErrorBanner(null);
 
     // Optimistic update
     setItems((prev) =>
-      prev.map((i) => (i.id === item.id ? { ...i, is_done: nextDone } : i))
+      prev.map((i) =>
+        i.id === item.id ? { ...i, is_done: nextDone, updated_at: nowIso } : i
+      )
     );
     setLists((prev) =>
       prev.map((l) => {
@@ -92,7 +100,6 @@ export function OverviewClient({
         throw new Error("Could not update task.");
       }
     } catch {
-      // Revert optimistic update
       setItems((prev) =>
         prev.map((i) => (i.id === item.id ? { ...i, is_done: item.is_done } : i))
       );
@@ -178,6 +185,7 @@ export function OverviewClient({
               <Link
                 key={list.id}
                 href={`/app/lists/${list.id}`}
+                prefetch
                 className="group flex flex-col items-center text-center w-20 shrink-0"
               >
                 <div
@@ -215,27 +223,55 @@ export function OverviewClient({
 
         {/* Main 2-Column Overview Grid */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-          {/* Open Tasks Card */}
+          {/* Tasks Card with All / Pending / History */}
           <section
             aria-labelledby="open-tasks-heading"
             className="lg:col-span-2 rounded-2xl border-[1.5px] border-[var(--border-strong)] overflow-hidden"
             style={{ backgroundColor: "var(--bg-elevated)" }}
           >
-            <div className="px-5 py-4 border-b border-[var(--border-subtle)] flex items-center justify-between gap-3">
+            <div className="px-5 py-4 border-b border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 id="open-tasks-heading" className="font-display text-xl font-bold">
-                  Open tasks
+                  {filter === "history"
+                    ? "Completed history"
+                    : filter === "pending"
+                    ? "Pending work"
+                    : "Your tasks"}
                 </h2>
                 <p className="text-xs text-[var(--text-muted)]">
-                  Recent tasks across all your lists.
+                  {filter === "history"
+                    ? "Previously completed tasks across your lists."
+                    : filter === "pending"
+                    ? "Unchecked work with creation dates."
+                    : "Check tasks off directly or filter by pending & history."}
                 </p>
               </div>
-              <span
-                className="font-mono-num px-3 py-1 rounded-full text-xs font-bold border border-[var(--border-strong)]"
-                style={{ backgroundColor: "var(--bg-surface)" }}
-              >
-                {openCount} open
-              </span>
+
+              <div className="flex items-center gap-1 p-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]">
+                {(
+                  [
+                    { key: "all", label: `All (${totalCount})` },
+                    { key: "pending", label: `Pending (${openCount})` },
+                    { key: "history", label: `History (${doneCount})` },
+                  ] as const
+                ).map((tab) => {
+                  const active = filter === tab.key;
+                  return (
+                    <button
+                      key={tab.key}
+                      type="button"
+                      onClick={() => setFilter(tab.key)}
+                      className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${
+                        active
+                          ? "border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
+                          : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             {lists.length === 0 ? (
@@ -259,18 +295,24 @@ export function OverviewClient({
             ) : visibleTasks.length === 0 ? (
               <div className="p-8 text-center space-y-3">
                 <p className="text-sm font-medium text-[var(--text-muted)]">
-                  Your lists are clear. Open any list to add a task.
+                  {filter === "history"
+                    ? "No completed tasks in history yet."
+                    : filter === "pending"
+                    ? "All caught up! No pending tasks left."
+                    : "Your lists are clear. Open any list to add a task."}
                 </p>
-                <Link
-                  href={`/app/lists/${lists[0].id}`}
-                  className="btn-tactile inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border-[1.5px] border-[var(--border-strong)] text-sm font-bold"
-                  style={{
-                    backgroundColor: "var(--color-primary)",
-                    color: "var(--text-on-primary)",
-                  }}
-                >
-                  Open &ldquo;{lists[0].name}&rdquo;
-                </Link>
+                {filter === "all" && (
+                  <Link
+                    href={`/app/lists/${lists[0].id}`}
+                    className="btn-tactile inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border-[1.5px] border-[var(--border-strong)] text-sm font-bold"
+                    style={{
+                      backgroundColor: "var(--color-primary)",
+                      color: "var(--text-on-primary)",
+                    }}
+                  >
+                    Open &ldquo;{lists[0].name}&rdquo;
+                  </Link>
+                )}
               </div>
             ) : (
               <div>
@@ -279,6 +321,7 @@ export function OverviewClient({
                     key={item.id}
                     item={item}
                     listName={listMap.get(item.list_id)?.name}
+                    showDate={filter !== "all"}
                     onToggle={handleToggleItem}
                   />
                 ))}
@@ -286,11 +329,15 @@ export function OverviewClient({
             )}
           </section>
 
-          {/* Right Rail: Progress + Tip */}
+          {/* Right Rail: Clickable Progress + Tip */}
           <div className="space-y-4">
-            <div
-              className="rounded-2xl border-[1.5px] border-[var(--border-strong)] p-5 space-y-3"
-              style={{ backgroundColor: "var(--bg-surface)" }}
+            <Link
+              href="/app/progress"
+              className="group block rounded-2xl border-[1.5px] border-[var(--border-strong)] p-5 space-y-3 transition-transform hover:-translate-y-0.5"
+              style={{
+                backgroundColor: "var(--bg-surface)",
+                boxShadow: "var(--shadow-tactile)",
+              }}
             >
               <div className="flex items-start justify-between gap-3">
                 <div>
@@ -321,10 +368,16 @@ export function OverviewClient({
                 />
               </div>
 
-              <p className="font-mono-num text-xs font-semibold text-[var(--text-primary)]">
-                {doneCount} of {totalCount} {totalCount === 1 ? "task" : "tasks"} complete
-              </p>
-            </div>
+              <div className="flex items-center justify-between gap-2">
+                <p className="font-mono-num text-xs font-semibold text-[var(--text-primary)]">
+                  {doneCount} of {totalCount} {totalCount === 1 ? "task" : "tasks"} complete
+                </p>
+                <span className="inline-flex items-center gap-1 text-xs font-bold text-[var(--text-primary)] group-hover:underline">
+                  Details
+                  <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                </span>
+              </div>
+            </Link>
 
             <div
               className="rounded-2xl border border-[var(--border-subtle)] p-5 space-y-1.5"

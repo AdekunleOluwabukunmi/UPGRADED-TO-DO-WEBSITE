@@ -85,7 +85,6 @@ export function ListDetailClient({
       }
       setList(data.list);
       setRenaming(false);
-      router.refresh();
     } catch (err) {
       setRenameError(err instanceof Error ? err.message : "Could not rename list.");
     } finally {
@@ -134,7 +133,6 @@ export function ListDetailClient({
       }
       setItems((prev) => [data.item, ...prev]);
       setNewTaskText("");
-      router.refresh();
     } catch (err) {
       setAddError(err instanceof Error ? err.message : "Could not add task.");
     } finally {
@@ -170,6 +168,11 @@ export function ListDetailClient({
 
   const handleEditItem = async (item: TodoItem, nextText: string) => {
     setActionError(null);
+    const prevText = item.text;
+    setItems((prev) =>
+      prev.map((i) => (i.id === item.id ? { ...i, text: nextText } : i))
+    );
+
     const res = await fetch(`/api/items/${item.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -181,6 +184,9 @@ export function ListDetailClient({
     }
     const data = await res.json();
     if (!res.ok) {
+      setItems((prev) =>
+        prev.map((i) => (i.id === item.id ? { ...i, text: prevText } : i))
+      );
       throw new Error(data.error || "Could not edit task.");
     }
     setItems((prev) => prev.map((i) => (i.id === item.id ? data.item : i)));
@@ -198,7 +204,6 @@ export function ListDetailClient({
         return;
       }
       if (!res.ok) throw new Error("Could not delete task.");
-      router.refresh();
     } catch {
       setItems(snapshot);
       setActionError("Could not delete task. Please try again.");

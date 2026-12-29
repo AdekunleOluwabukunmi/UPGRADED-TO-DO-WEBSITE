@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import type { ThemePreference } from "@/types/facdi";
 
 interface ThemeContextValue {
@@ -28,15 +28,15 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  const setTheme = (next: ThemePreference) => {
-    setThemeState(next);
+  const setTheme = useCallback((next: ThemePreference) => {
     document.documentElement.setAttribute("data-theme", next);
+    setThemeState(next);
     try {
       localStorage.setItem("facdi-theme", next);
     } catch {
       // Ignore storage access failures
     }
-  };
+  }, []);
 
   return (
     <ThemeContext.Provider value={{ theme, setTheme }}>

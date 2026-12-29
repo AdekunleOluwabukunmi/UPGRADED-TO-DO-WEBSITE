@@ -84,6 +84,7 @@ export function ListsDirectoryClient({
               <Link
                 key={list.id}
                 href={`/app/lists/${list.id}`}
+                prefetch
                 className="flex items-center justify-between gap-4 px-5 py-4 border-b border-[var(--border-subtle)] last:border-b-0 transition-colors hover:bg-[var(--bg-subtle-hover)]/60"
               >
                 <div className="flex items-center gap-4 min-w-0">

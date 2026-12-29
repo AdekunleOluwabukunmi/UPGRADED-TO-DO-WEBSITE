@@ -356,22 +356,23 @@ export function ProfilePanel({
     }
   };
 
-  const handleThemeChange = async (next: ThemePreference) => {
-    const prev = theme;
+  const handleThemeChange = (next: ThemePreference) => {
+    if (next === theme) return;
     setTheme(next);
-    try {
-      const res = await fetch("/api/profile", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ themePreference: next }),
+    void fetch("/api/profile", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ themePreference: next }),
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.profile) {
+          onProfileUpdated(data.profile);
+        }
+      })
+      .catch(() => {
+        // Local theme already applied; ignore background sync failure
       });
-      const data = await res.json();
-      if (res.ok && data.profile) {
-        onProfileUpdated(data.profile);
-      }
-    } catch {
-      setTheme(prev);
-    }
   };
 
   const handleLogoutClick = async () => {
@@ -431,7 +432,7 @@ export function ProfilePanel({
             type="button"
             onClick={() => handleThemeChange("light")}
             aria-pressed={theme === "light"}
-            className={`py-2 px-3 rounded-lg text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors ${
+            className={`py-2 px-3 rounded-lg text-sm font-semibold inline-flex items-center justify-center gap-2 ${
               theme === "light"
                 ? "bg-[var(--color-primary)] text-[var(--text-on-primary)] border border-[var(--border-strong)]"
                 : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
@@ -444,7 +445,7 @@ export function ProfilePanel({
             type="button"
             onClick={() => handleThemeChange("dark")}
             aria-pressed={theme === "dark"}
-            className={`py-2 px-3 rounded-lg text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors ${
+            className={`py-2 px-3 rounded-lg text-sm font-semibold inline-flex items-center justify-center gap-2 ${
               theme === "dark"
                 ? "bg-[var(--color-primary)] text-[var(--text-on-primary)] border border-[var(--border-strong)]"
                 : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"

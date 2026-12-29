@@ -13,6 +13,26 @@ export async function updateSession(request: NextRequest) {
     return supabaseResponse;
   }
 
+  const { pathname } = request.nextUrl;
+  const isProtected = PROTECTED_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
+  );
+  const isAuthPage = AUTH_PAGES.includes(pathname);
+
+  const hadAuthCookie = request.cookies
+    .getAll()
+    .some((c) => c.name.startsWith("sb-") && c.name.includes("-auth-token"));
+
+  if (!hadAuthCookie) {
+    if (isProtected) {
+      const redirectUrl = request.nextUrl.clone();
+      redirectUrl.pathname = "/login";
+      redirectUrl.search = "";
+      return NextResponse.redirect(redirectUrl);
+    }
+    return supabaseResponse;
+  }
+
   const supabase = createServerClient(url, anonKey, {
     cookies: {
       getAll() {
@@ -28,23 +48,25 @@ export async function updateSession(request: NextRequest) {
     },
   });
 
+  // Read local JWT cookie first (0ms); only hit Supabase Auth if token is missing or near expiry.
+  // Protected Server Components still verify with supabase.auth.getUser() authoritatively.
   const {
-    data: { user },
-  } = await supabase.auth.getUser();
+    data: { session },
+  } = await supabase.auth.getSession();
 
-  const { pathname } = request.nextUrl;
-  const isProtected = PROTECTED_PREFIXES.some(
-    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
-  );
-  const isAuthPage = AUTH_PAGES.includes(pathname);
+  const tokenFresh =
+    Boolean(session?.expires_at) &&
+    (session?.expires_at ?? 0) * 1000 > Date.now() + 60_000;
 
-  // Detect if user previously held a Supabase auth cookie that expired
-  const hadAuthCookie = request.cookies
-    .getAll()
-    .some((c) => c.name.startsWith("sb-") && c.name.includes("-auth-token"));
+  let user = session?.user ?? null;
+
+  if (!tokenFresh) {
+    const { data } = await supabase.auth.getUser();
+    user = data.user;
+  }
 
   if (!user && isProtected) {
-    const target = hadAuthCookie && pathname.startsWith("/app") ? "/session-expired" : "/login";
+    const target = pathname.startsWith("/app") ? "/session-expired" : "/login";
     const redirectUrl = request.nextUrl.clone();
     redirectUrl.pathname = target;
     redirectUrl.search = "";
@@ -61,7 +83,10 @@ export async function updateSession(request: NextRequest) {
       return NextResponse.redirect(redirectUrl);
     }
 
-    if (isVerified && (isAuthPage || pathname === "/verify-email" || pathname === "/session-expired")) {
+    if (
+      isVerified &&
+      (isAuthPage || pathname === "/verify-email" || pathname === "/session-expired")
+    ) {
       const redirectUrl = request.nextUrl.clone();
       redirectUrl.pathname = "/app";
       redirectUrl.search = "";

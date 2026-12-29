@@ -8,14 +8,28 @@ import type { TodoItem } from "@/types/facdi";
 interface TaskRowProps {
   item: TodoItem;
   listName?: string;
+  showDate?: boolean;
   onToggle: (item: TodoItem) => Promise<void>;
   onEdit?: (item: TodoItem, nextText: string) => Promise<void>;
   onDelete?: (item: TodoItem) => Promise<void>;
 }
 
+function formatShortDate(iso: string) {
+  try {
+    return new Intl.DateTimeFormat("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    }).format(new Date(iso));
+  } catch {
+    return "";
+  }
+}
+
 export function TaskRow({
   item,
   listName,
+  showDate = false,
   onToggle,
   onEdit,
   onDelete,
@@ -24,10 +38,13 @@ export function TaskRow({
   const [draftText, setDraftText] = useState(item.text);
   const [editError, setEditError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [justToggled, setJustToggled] = useState(false);
 
   const handleToggle = async () => {
     if (busy) return;
     setBusy(true);
+    setJustToggled(true);
+    window.setTimeout(() => setJustToggled(false), 300);
     try {
       await onToggle(item);
     } finally {
@@ -71,6 +88,8 @@ export function TaskRow({
     }
   };
 
+  const dateText = formatShortDate(item.is_done ? item.updated_at : item.created_at);
+
   return (
     <div className="group px-4 py-3.5 border-b border-[var(--border-subtle)] last:border-b-0 flex items-start justify-between gap-3 transition-colors hover:bg-[var(--bg-subtle-hover)]/45">
       <div className="flex items-start gap-3.5 flex-1 min-w-0">
@@ -81,13 +100,17 @@ export function TaskRow({
           aria-label={item.is_done ? `Mark "${item.text}" as not done` : `Mark "${item.text}" as done`}
           disabled={busy}
           onClick={handleToggle}
-          className="mt-0.5 w-6 h-6 rounded-md border-[1.5px] border-[var(--border-strong)] shrink-0 flex items-center justify-center transition-colors disabled:opacity-60"
+          className={`mt-0.5 w-6 h-6 rounded-md border-[1.5px] border-[var(--border-strong)] shrink-0 flex items-center justify-center transition-transform active:scale-90 hover:scale-105 disabled:opacity-60 ${
+            justToggled ? "animate-facdi-check-pop" : ""
+          }`}
           style={{
             backgroundColor: item.is_done ? "var(--color-primary)" : "var(--bg-canvas)",
             color: "var(--text-on-primary)",
           }}
         >
-          {item.is_done && <Check className="w-4 h-4 stroke-[2.75]" aria-hidden="true" />}
+          {item.is_done && (
+            <Check className="w-4 h-4 stroke-[2.75] animate-facdi-check-pop" aria-hidden="true" />
+          )}
         </button>
 
         {editing ? (
@@ -145,14 +168,19 @@ export function TaskRow({
         ) : (
           <div className="flex-1 min-w-0 pt-0.5">
             <p
-              className={`text-sm sm:text-base break-words leading-snug ${
+              className={`text-sm sm:text-base break-words leading-snug transition-opacity ${
                 item.is_done
-                  ? "line-through text-[var(--text-muted)]"
+                  ? "line-through text-[var(--text-muted)] opacity-80"
                   : "font-medium text-[var(--text-primary)]"
               }`}
             >
               {item.text}
             </p>
+            {showDate && dateText && (
+              <p className="mt-1 font-mono-num text-[11px] text-[var(--text-muted)]">
+                {item.is_done ? `Done ${dateText}` : `Pending · ${dateText}`}
+              </p>
+            )}
           </div>
         )}
       </div>

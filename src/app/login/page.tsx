@@ -1,10 +1,11 @@
 "use client";
 
-import React, { Suspense, useState } from "react";
+import React, { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Loader2 } from "lucide-react";
+import { Check, Eye, EyeOff, Loader2 } from "lucide-react";
 import { AuthShell } from "@/components/AuthShell";
+import { useAuthTransition } from "@/components/AuthTransitionProvider";
 import { GoogleAuthButton } from "@/components/GoogleAuthButton";
 import { OfflineBanner } from "@/components/OfflineBanner";
 
@@ -23,7 +24,16 @@ function LoginFormContent() {
     identifier?: string;
     password?: string;
   }>({});
+  const [shakeCount, setShakeCount] = useState(0);
   const [submitting, setSubmitting] = useState(false);
+  const [loginSuccess, setLoginSuccess] = useState(false);
+  const { startTransition } = useAuthTransition();
+
+  useEffect(() => {
+    router.prefetch("/app");
+  }, [router]);
+
+  const triggerShake = () => setShakeCount((c) => c + 1);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -39,6 +49,7 @@ function LoginFormContent() {
     if (Object.keys(nextFieldErrors).length > 0) {
       setFieldErrors(nextFieldErrors);
       setError(null);
+      if (nextFieldErrors.password) triggerShake();
       return;
     }
 
@@ -63,12 +74,18 @@ function LoginFormContent() {
           return;
         }
         setError(data?.error || "That email/username and password don't match.");
+        triggerShake();
         setSubmitting(false);
         return;
       }
 
-      router.push("/app");
-      router.refresh();
+      // Micro-interaction: morph button to checkmark, then trigger fly-through slide
+      setLoginSuccess(true);
+      window.setTimeout(() => {
+        startTransition(() => {
+          router.push("/app");
+        });
+      }, 380);
     } catch {
       setError("Network error. Please check your connection and try again.");
       setSubmitting(false);
@@ -83,16 +100,6 @@ function LoginFormContent() {
         subtitle="Log in to bring your tasks back into focus."
       >
         <div className="space-y-5">
-          <GoogleAuthButton onError={(msg) => setError(msg)} />
-
-          <div className="relative flex items-center">
-            <div className="flex-grow border-t border-[var(--border-subtle)]" />
-            <span className="mx-3 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-              or
-            </span>
-            <div className="flex-grow border-t border-[var(--border-subtle)]" />
-          </div>
-
           <form onSubmit={handleSubmit} noValidate className="space-y-4">
             {error && (
               <div
@@ -141,7 +148,14 @@ function LoginFormContent() {
               <label htmlFor="login-password" className="block text-sm font-semibold mb-1.5">
                 Password
               </label>
-              <div className="flex items-stretch gap-2">
+              <div
+                key={shakeCount}
+                className={`flex items-center rounded-xl border-[1.5px] bg-[var(--bg-elevated)] pr-1.5 focus-within:outline focus-within:outline-2 focus-within:outline-[var(--color-accent)] focus-within:outline-offset-2 ${
+                  fieldErrors.password || error
+                    ? "border-[var(--color-accent)]"
+                    : "border-[var(--border-strong)]"
+                } ${shakeCount > 0 ? "animate-facdi-shake" : ""}`}
+              >
                 <input
                   id="login-password"
                   type={showPassword ? "text" : "password"}
@@ -154,20 +168,19 @@ function LoginFormContent() {
                     }
                   }}
                   placeholder="Enter your password"
-                  className={`flex-1 min-w-0 px-3.5 py-2.5 rounded-xl border-[1.5px] bg-[var(--bg-elevated)] text-base placeholder:text-[var(--text-muted)] ${
-                    fieldErrors.password
-                      ? "border-[var(--color-accent)]"
-                      : "border-[var(--border-strong)]"
-                  }`}
+                  className="flex-1 min-w-0 px-3.5 py-2.5 bg-transparent text-base placeholder:text-[var(--text-muted)] focus:outline-none"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
                   aria-label={showPassword ? "Hide password" : "Show password"}
-                  className="px-3.5 rounded-xl border-[1.5px] border-[var(--border-subtle)] text-xs font-bold hover:bg-[var(--bg-subtle-hover)]"
-                  style={{ backgroundColor: "var(--bg-surface)" }}
+                  className="p-2 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-subtle-hover)] transition-colors"
                 >
-                  {showPassword ? "Hide" : "Show"}
+                  {showPassword ? (
+                    <EyeOff className="w-4 h-4" aria-hidden="true" />
+                  ) : (
+                    <Eye className="w-4 h-4" aria-hidden="true" />
+                  )}
                 </button>
               </div>
               {fieldErrors.password && (
@@ -179,17 +192,38 @@ function LoginFormContent() {
 
             <button
               type="submit"
-              disabled={submitting}
-              className="btn-tactile w-full py-3 px-4 rounded-xl border-[1.5px] border-[var(--border-strong)] text-sm font-bold inline-flex items-center justify-center gap-2 disabled:opacity-60"
+              disabled={submitting || loginSuccess}
+              className="btn-tactile w-full py-3 px-4 rounded-xl border-[1.5px] border-[var(--border-strong)] text-sm font-bold inline-flex items-center justify-center gap-2 disabled:opacity-90"
               style={{
-                backgroundColor: "var(--color-primary)",
+                backgroundColor: loginSuccess ? "var(--bg-surface)" : "var(--color-primary)",
                 color: "var(--text-on-primary)",
               }}
             >
-              {submitting && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
-              Log in
+              {loginSuccess ? (
+                <>
+                  <Check className="w-4 h-4 stroke-[2.75] animate-facdi-check-pop" aria-hidden="true" />
+                  <span>Signed in</span>
+                </>
+              ) : submitting ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                  <span>Signing in...</span>
+                </>
+              ) : (
+                "Log in"
+              )}
             </button>
           </form>
+
+          <div className="relative flex items-center">
+            <div className="flex-grow border-t border-[var(--border-subtle)]" />
+            <span className="mx-3 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+              or
+            </span>
+            <div className="flex-grow border-t border-[var(--border-subtle)]" />
+          </div>
+
+          <GoogleAuthButton onError={(msg) => setError(msg)} />
 
           <p className="text-center text-sm text-[var(--text-muted)]">
             New to Facdi?{" "}
